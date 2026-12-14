@@ -13,11 +13,33 @@ export function generateApiKey(db: Database.Database, testKey?: string): string 
     return "";
   }
 
-  const key = testKey ?? `sk_test_${crypto.randomBytes(24).toString("base64url")}`;
+  const key = testKey ?? createApiKey();
+  storeApiKey(db, key);
+  return key;
+}
+
+export function rotateApiKey(db: Database.Database): string {
+  const existing = db.prepare("SELECT 1 FROM api_keys LIMIT 1").get();
+  if (!existing) {
+    throw new Error("No API key exists to rotate.");
+  }
+
+  const key = createApiKey();
+  db.transaction(() => {
+    db.prepare("DELETE FROM api_keys").run();
+    storeApiKey(db, key);
+  })();
+  return key;
+}
+
+function createApiKey(): string {
+  return `sk_test_${crypto.randomBytes(24).toString("base64url")}`;
+}
+
+function storeApiKey(db: Database.Database, key: string): void {
   db.prepare(
     "INSERT INTO api_keys (id, key_hash, created_at) VALUES (?, ?, ?)"
   ).run(`key_${crypto.randomBytes(8).toString("hex")}`, hashKey(key), new Date().toISOString());
-  return key;
 }
 
 export function authenticate(db: Database.Database) {

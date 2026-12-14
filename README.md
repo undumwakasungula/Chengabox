@@ -29,6 +29,11 @@ The server listens on `127.0.0.1:3000` by default. On first start, it prints
 one API key. The database is stored at `./data/sandbox.db` relative to the
 directory where you run the command.
 
+If you lose the API key, run `chenga reset-api-key` from that same directory.
+It prints a replacement key without deleting sandbox data; the old key stops
+working immediately. If you set `DATABASE_PATH`, use the same value when
+resetting the key.
+
 ## Documentation
 
 Start at [docs/index.md](docs/index.md) for the API reference, local setup,
