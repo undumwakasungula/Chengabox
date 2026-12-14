@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import Database from "better-sqlite3";
 import { loadConfig } from "../dist/config.js";
 import { rotateApiKey } from "../dist/auth.js";
-import { openDatabase } from "../dist/db/schema.js";
 
 const command = process.argv[2];
 
@@ -12,9 +12,17 @@ if (command === "reset-api-key") {
     console.error(`No Chenga database found at "${dbPath}". Run this from the same directory as Chenga.`);
     process.exitCode = 1;
   } else {
-    const db = openDatabase(dbPath);
+    const db = new Database(dbPath);
     try {
-      console.log(`New Chenga sandbox API key: ${rotateApiKey(db)}`);
+      const hasKeyTable = db.prepare(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'api_keys'"
+      ).get();
+      if (!hasKeyTable) {
+        console.error(`No Chenga database found at "${dbPath}". Run this from the same directory as Chenga.`);
+        process.exitCode = 1;
+      } else {
+        console.log(`New Chenga sandbox API key: ${rotateApiKey(db)}`);
+      }
     } finally {
       db.close();
     }
