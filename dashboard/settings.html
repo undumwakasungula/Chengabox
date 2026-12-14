@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chenga | Settings</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Chenga <span>Sandbox</span></a>
+    <nav aria-label="Main navigation">
+      <a href="/">Payments</a>
+      <a href="/webhooks.html">Webhooks</a>
+      <a aria-current="page" href="/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <h1>Settings</h1>
+        <p>Local sandbox configuration.</p>
+      </div>
+    </div>
+    <p class="notice" id="page-message" role="status" aria-live="polite"></p>
+    <dl class="settings-list">
+      <div>
+        <dt>API key prefix</dt>
+        <dd><code id="api-key-prefix">Loading…</code></dd>
+      </div>
+      <div>
+        <dt>Default callback URL</dt>
+        <dd><code id="default-callback">Loading…</code></dd>
+      </div>
+      <div>
+        <dt>Webhook secret</dt>
+        <dd><code id="webhook-secret">Loading…</code></dd>
+      </div>
+      <div>
+        <dt>Payment outcome delay</dt>
+        <dd><code id="delay-setting">Loading…</code></dd>
+      </div>
+    </dl>
+    <p class="local-note">The dashboard is intended for local use. Do not expose this server to an untrusted network.</p>
+  </main>
+</body>
+</html>

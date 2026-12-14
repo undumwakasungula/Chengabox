@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chenga | Webhooks</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Chenga <span>Sandbox</span></a>
+    <nav aria-label="Main navigation">
+      <a href="/">Payments</a>
+      <a aria-current="page" href="/webhooks.html">Webhooks</a>
+      <a href="/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <h1>Webhooks</h1>
+        <p>Delivery attempts, response codes and payloads.</p>
+      </div>
+      <button class="secondary-button" id="refresh-webhooks" type="button">Refresh</button>
+    </div>
+    <p class="notice" id="page-message" role="status" aria-live="polite"></p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Event</th>
+            <th scope="col">Payment ID</th>
+            <th scope="col">Attempt</th>
+            <th scope="col">Response</th>
+            <th scope="col">Time</th>
+            <th scope="col">Payload</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody id="webhooks-body"></tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

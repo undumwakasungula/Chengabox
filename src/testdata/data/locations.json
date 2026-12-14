@@ -1,0 +1,16 @@
+{
+  "regions": [
+    {
+      "name": "Northern",
+      "districts": ["Chitipa", "Karonga", "Likoma", "Mzimba", "Nkhata Bay", "Rumphi"]
+    },
+    {
+      "name": "Central",
+      "districts": ["Dedza", "Dowa", "Kasungu", "Lilongwe", "Mchinji", "Nkhotakota", "Ntcheu", "Ntchisi", "Salima"]
+    },
+    {
+      "name": "Southern",
+      "districts": ["Balaka", "Blantyre", "Chikwawa", "Chiradzulu", "Machinga", "Mangochi", "Mulanje", "Mwanza", "Neno", "Nsanje", "Phalombe", "Thyolo", "Zomba"]
+    }
+  ]
+}
