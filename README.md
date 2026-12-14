@@ -15,6 +15,20 @@ On first start, the server prints one API key. Keep that key for local requests.
 The dashboard is available at [http://127.0.0.1:3000](http://127.0.0.1:3000).
 It includes payment controls, webhook delivery history and local settings.
 
+## Install from npm
+
+Requires Node.js 22 or later. Install the command globally, then run it from
+the directory where you want the local sandbox database to be stored:
+
+```bash
+npm install --global chenga
+chenga
+```
+
+The server listens on `127.0.0.1:3000` by default. On first start, it prints
+one API key. The database is stored at `./data/sandbox.db` relative to the
+directory where you run the command.
+
 ## Documentation
 
 Start at [docs/index.md](docs/index.md) for the API reference, local setup,

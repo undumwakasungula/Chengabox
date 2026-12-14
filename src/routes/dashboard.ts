@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import Database from "better-sqlite3";
 import { z } from "zod";
@@ -20,7 +21,7 @@ export function registerDashboardRoutes(
   dispatcher: WebhookDispatcher,
   delayMs: number
 ): void {
-  const dashboardPath = path.resolve(process.cwd(), "dashboard");
+  const dashboardPath = fileURLToPath(new URL("../../dashboard/", import.meta.url));
   const serveFile = (name: string, contentType: string) => (_request: unknown, reply: {
     type: (value: string) => { send: (content: string) => unknown };
   }) => reply.type(contentType).send(fs.readFileSync(path.join(dashboardPath, name), "utf8"));

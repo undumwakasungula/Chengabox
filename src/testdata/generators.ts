@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 interface PeopleData {
   first_names: string[];
@@ -29,7 +30,9 @@ export interface FakePhone {
   fake: true;
 }
 
-const dataDirectory = path.resolve(process.cwd(), "src", "testdata", "data");
+const dataDirectory = fileURLToPath(
+  new URL("../../src/testdata/data/", import.meta.url)
+);
 
 function readData<T>(filename: string): T {
   const contents = fs.readFileSync(path.join(dataDirectory, filename), "utf8");
