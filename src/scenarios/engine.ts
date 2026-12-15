@@ -2,21 +2,36 @@ import crypto from "node:crypto";
 import Database from "better-sqlite3";
 import { getScenarioDefinition } from "./rules.js";
 import { getPayment, updatePaymentState, type PaymentRow } from "../db/queries.js";
+import { createRandom } from "../random.js";
 import { WebhookDispatcher, type PaymentEvent } from "../webhooks/dispatcher.js";
 
 export { decideScenario } from "./rules.js";
+
+export interface ChaosSettings {
+  failureRate: number;
+  delayJitterMs: number;
+  seed?: number;
+}
 
 export class ScenarioEngine {
   private paymentTimers = new Map<string, NodeJS.Timeout>();
   private lateTimers = new Set<NodeJS.Timeout>();
   private inFlight = new Set<Promise<void>>();
+  private random: () => number;
 
   constructor(
     private db: Database.Database,
     private delayMs: number,
     private webhooks: WebhookDispatcher,
-    private lateWebhookDelayMs = 30_000
-  ) {}
+    private lateWebhookDelayMs = 30_000,
+    private chaos: ChaosSettings = { failureRate: 0, delayJitterMs: 0 }
+  ) {
+    this.random = chaos.seed === undefined ? Math.random : createRandom(chaos.seed);
+  }
+
+  shouldFailAutomatically(): boolean {
+    return this.chaos.failureRate > 0 && this.random() < this.chaos.failureRate;
+  }
 
   schedule(payment: PaymentRow, delayMs = this.delayMs): void {
     if (payment.scenario === "pending_manual") {
@@ -28,7 +43,7 @@ export class ScenarioEngine {
       this.completeScenario(payment.id).catch((error: unknown) => {
         console.error("Could not complete the payment scenario:", error);
       });
-    }, delayMs);
+    }, this.addDelayJitter(delayMs));
     this.paymentTimers.set(payment.id, timer);
   }
 
@@ -77,6 +92,13 @@ export class ScenarioEngine {
     if (completed) {
       this.deliverForState(completed, true);
     }
+  }
+
+  private addDelayJitter(delayMs: number): number {
+    if (this.chaos.delayJitterMs === 0) {
+      return delayMs;
+    }
+    return delayMs + Math.floor(this.random() * (this.chaos.delayJitterMs + 1));
   }
 
   private deliverForState(payment: PaymentRow, automatic: boolean): void {

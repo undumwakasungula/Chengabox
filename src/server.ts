@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import type Database from "better-sqlite3";
 import crypto from "node:crypto";
-import { loadConfig } from "./config.js";
+import { loadConfig, type Config } from "./config.js";
 import { openDatabase } from "./db/schema.js";
 import { generateApiKey } from "./auth.js";
 import { registerPaymentRoutes } from "./routes/payments.js";
@@ -19,6 +19,7 @@ export interface ServerOptions {
   lateWebhookDelayMs?: number;
   defaultCallbackUrl?: string | null;
   apiKey?: string;
+  config?: Config;
   webhookOptions?: WebhookDispatcherOptions;
 }
 
@@ -31,7 +32,7 @@ export interface BuiltServer {
 }
 
 export function buildServer(options: ServerOptions = {}): BuiltServer {
-  const config = loadConfig();
+  const config = options.config ?? loadConfig();
   const db = openDatabase(options.dbPath ?? config.dbPath);
   const apiKey = generateApiKey(db, options.apiKey);
 
@@ -59,7 +60,8 @@ export function buildServer(options: ServerOptions = {}): BuiltServer {
     db,
     delayMs,
     dispatcher,
-    options.lateWebhookDelayMs ?? config.lateWebhookDelayMs
+    options.lateWebhookDelayMs ?? config.lateWebhookDelayMs,
+    config.chaos
   );
   registerDashboardRoutes(
     app,
@@ -67,9 +69,10 @@ export function buildServer(options: ServerOptions = {}): BuiltServer {
     engine,
     dispatcher,
     delayMs,
-    options.lateWebhookDelayMs ?? config.lateWebhookDelayMs
+    options.lateWebhookDelayMs ?? config.lateWebhookDelayMs,
+    config.rules
   );
-  registerPaymentRoutes(app, db, engine);
+  registerPaymentRoutes(app, db, engine, config.rules);
   registerWalletRoutes(app, db);
   registerWebhookRoutes(app, db, dispatcher);
   registerTestdataRoutes(app, db);
@@ -119,7 +122,7 @@ function getHttpStatus(error: unknown): number {
 
 async function start(): Promise<void> {
   const config = loadConfig();
-  const { app } = buildServer();
+  const { app } = buildServer({ config });
   await app.listen({ port: config.port, host: "127.0.0.1" });
   console.log(`Chenga is listening at http://127.0.0.1:${config.port}`);
 }

@@ -19,7 +19,11 @@ import {
   successResponse,
 } from "../shapes/payment.js";
 import { ScenarioEngine } from "../scenarios/engine.js";
-import { scenarioCatalogue } from "../scenarios/rules.js";
+import {
+  findMatchingScenarioRule,
+  scenarioCatalogue,
+  type ScenarioRule,
+} from "../scenarios/rules.js";
 import { WebhookDispatcher } from "../webhooks/dispatcher.js";
 import { createSandboxPayment, selectScenario } from "./payments.js";
 import {
@@ -35,7 +39,8 @@ export function registerDashboardRoutes(
   engine: ScenarioEngine,
   dispatcher: WebhookDispatcher,
   delayMs: number,
-  lateWebhookDelayMs: number
+  lateWebhookDelayMs: number,
+  rules: ScenarioRule[] = []
 ): void {
   const dashboardPath = fileURLToPath(new URL("../../dashboard/", import.meta.url));
   const serveFile = (name: string, contentType: string) => (_request: unknown, reply: {
@@ -88,27 +93,31 @@ export function registerDashboardRoutes(
     if (!selected.scenario) {
       return reply.code(400).send(errorResponse("invalid_scenario", selected.message));
     }
-    if (selected.scenario === "network_unavailable") {
+    const hasExplicitScenario = body.data.sandbox?.scenario !== undefined;
+    const ruleScenario = !hasExplicitScenario && body.data.amount !== 13
+      ? findMatchingScenarioRule(rules, body.data)
+      : undefined;
+    const scenario = ruleScenario ?? selected.scenario;
+    if (scenario === "network_unavailable") {
       return reply.code(503).send(errorResponse(
         "network_unavailable",
         "The simulated mobile network is unavailable. Retry the request."
       ));
     }
-    if (selected.scenario === "server_error") {
+    if (scenario === "server_error") {
       return reply.code(500).send(errorResponse(
         "server_error",
         "The simulated payment service failed. Retry the request."
       ));
     }
 
-    const hasExplicitScenario = body.data.sandbox?.scenario !== undefined;
     const payment = createSandboxPayment(
       db,
       engine,
       body.data,
-      selected.scenario,
+      scenario,
       body.data.sandbox?.delay_ms,
-      !hasExplicitScenario
+      !hasExplicitScenario && ruleScenario === undefined
     );
     return reply.code(201).send(successResponse({
       id: payment.id,

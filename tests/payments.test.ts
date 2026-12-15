@@ -5,12 +5,18 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import os from "node:os";
 import path from "node:path";
 import { buildServer, type BuiltServer } from "../src/server.js";
+import type { Config } from "../src/config.js";
+import type { ScenarioRule } from "../src/scenarios/rules.js";
 
 const servers: BuiltServer[] = [];
 const tempDirs: string[] = [];
 const receiverServers: Server[] = [];
 
-function setup(delayMs = 5): BuiltServer {
+function setup(
+  delayMs = 5,
+  rules: ScenarioRule[] = [],
+  chaos: Config["chaos"] = { failureRate: 0, delayJitterMs: 0 }
+): BuiltServer {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chenga-test-"));
   tempDirs.push(dir);
   const server = buildServer({
@@ -18,6 +24,15 @@ function setup(delayMs = 5): BuiltServer {
     delayMs,
     lateWebhookDelayMs: 300,
     apiKey: "sk_test_phase1",
+    config: {
+      port: 3000,
+      delayMs,
+      lateWebhookDelayMs: 300,
+      dbPath: path.join(dir, "sandbox.db"),
+      defaultCallbackUrl: null,
+      rules,
+      chaos,
+    },
     webhookOptions: { retryDelaysMs: [5, 10], timeoutMs: 500 },
   });
   servers.push(server);
@@ -372,6 +387,152 @@ describe("payments API", () => {
     expect(server.db.prepare("SELECT COUNT(*) AS count FROM payments").get()).toEqual({ count: 0 });
   });
 
+  it("applies first-match rules after explicit scenarios and the amount-13 rule", async () => {
+    const server = setup(5, [
+      { when: { network: "airtel" }, then: "failed" },
+      {
+        when: {
+          network: "tnm",
+          amount_gt: 5000,
+          amount_lt: 9000,
+          amount_eq: 6000,
+          reference_starts_with: "RULE-",
+          phone_starts_with: "099",
+          phone_ends_with: "7777",
+        },
+        then: "wrong_pin",
+      },
+      { when: { amount_eq: 13 }, then: "success" },
+    ]);
+    const payload = {
+      amount: 6000,
+      currency: "MWK",
+      phone: "0991237777",
+      network: "airtel",
+      reference: "RULE-first",
+    };
+
+    const firstMatch = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: headers(),
+      payload,
+    });
+    expect(firstMatch.statusCode).toBe(201);
+    expect(firstMatch.json().data.scenario).toBe("failed");
+
+    const allConditions = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: headers(),
+      payload: { ...payload, network: "tnm" },
+    });
+    expect(allConditions.statusCode).toBe(201);
+    expect(allConditions.json().data.scenario).toBe("wrong_pin");
+
+    const mismatches = [
+      { amount: 5000 },
+      { amount: 9000 },
+      { reference: "OTHER-6000" },
+      { phone: "0991237778" },
+    ];
+    for (const mismatch of mismatches) {
+      const response = await server.app.inject({
+        method: "POST",
+        url: "/v1/payments",
+        headers: headers(),
+        payload: { ...payload, ...mismatch, network: "tnm" },
+      });
+      expect(response.statusCode).toBe(201);
+      expect(response.json().data.scenario).toBe("success");
+    }
+
+    const amount13 = await create(server, "0991234567", 13);
+    expect(amount13.json().data.scenario).toBe("insufficient_funds");
+
+    const explicit = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: headers(),
+      payload: { ...payload, sandbox: { scenario: "success", delay_ms: 0 } },
+    });
+    expect(explicit.statusCode).toBe(201);
+    expect(explicit.json().data.scenario).toBe("success");
+
+    const explicitHeader = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: { ...headers(), "x-chenga-scenario": "timeout" },
+      payload,
+    });
+    expect(explicitHeader.statusCode).toBe(201);
+    expect(explicitHeader.json().data.scenario).toBe("timeout");
+  });
+
+  it("returns configured network and server errors without creating payments", async () => {
+    const server = setup(5, [
+      { when: { reference_starts_with: "OFFLINE-" }, then: "network_unavailable" },
+      { when: { reference_starts_with: "ERROR-" }, then: "server_error" },
+    ]);
+
+    for (const [reference, statusCode] of [
+      ["OFFLINE-payment", 503],
+      ["ERROR-payment", 500],
+    ] as const) {
+      const response = await server.app.inject({
+        method: "POST",
+        url: "/v1/payments",
+        headers: headers(),
+        payload: {
+          amount: 5000,
+          currency: "MWK",
+          phone: "0991234567",
+          network: "airtel",
+          reference,
+        },
+      });
+      expect(response.statusCode).toBe(statusCode);
+      expect(response.json()).toMatchObject({
+        status: "error",
+        code: reference.startsWith("OFFLINE-") ? "network_unavailable" : "server_error",
+        sandbox: true,
+      });
+    }
+    expect(server.db.prepare("SELECT COUNT(*) AS count FROM payments").get()).toEqual({ count: 0 });
+  });
+
+  it("uses seeded chaos decisions repeatably and adds delay jitter", async () => {
+    const chaos = { failureRate: 0.5, delayJitterMs: 1000, seed: 42 };
+    const first = setup(0, [], chaos);
+    const second = setup(0, [], chaos);
+    const firstDecisions = Array.from({ length: 8 }, () => first.engine.shouldFailAutomatically());
+    const secondDecisions = Array.from({ length: 8 }, () => second.engine.shouldFailAutomatically());
+    expect(firstDecisions).toEqual(secondDecisions);
+
+    const jittered = setup(0, [], { failureRate: 0, delayJitterMs: 1000, seed: 42 });
+    const created = await jittered.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: headers(),
+      payload: {
+        amount: 5000,
+        currency: "MWK",
+        phone: "0991234567",
+        network: "airtel",
+        reference: "jittered",
+        sandbox: { scenario: "success" },
+      },
+    });
+    const paymentId = created.json().data.id as string;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const payment = await jittered.app.inject({
+      method: "GET",
+      url: `/v1/payments/${paymentId}`,
+      headers: headers(),
+    });
+    expect(payment.json().data.state).toBe("pending");
+  });
+
   it("implements every documented scenario and keeps the catalogue in sync", async () => {
     const server = setup();
     const catalogueResponse = await server.app.inject({
@@ -448,7 +609,9 @@ describe("payments API", () => {
   });
 
   it("shows the catalogue and creates a selected payment in the dashboard", async () => {
-    const server = setup();
+    const server = setup(5, [
+      { when: { reference_starts_with: "DASH-" }, then: "wrong_pin" },
+    ]);
     const page = await server.app.inject({ method: "GET", url: "/scenarios.html" });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("scenarios-body");
@@ -474,6 +637,20 @@ describe("payments API", () => {
     });
     expect(created.statusCode).toBe(201);
     expect(created.json().data.scenario).toBe("below_minimum");
+
+    const rulePayment = await server.app.inject({
+      method: "POST",
+      url: "/dashboard/api/payments",
+      payload: {
+        amount: 5000,
+        currency: "MWK",
+        phone: "0991234567",
+        network: "airtel",
+        reference: "DASH-rule",
+      },
+    });
+    expect(rulePayment.statusCode).toBe(201);
+    expect(rulePayment.json().data.scenario).toBe("wrong_pin");
   });
 
   it("returns not_found for unknown payments", async () => {

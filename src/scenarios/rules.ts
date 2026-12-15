@@ -116,9 +116,48 @@ export interface ScenarioDefinition {
   affects_webhooks: boolean;
 }
 
+export interface ScenarioRuleConditions {
+  network?: "airtel" | "tnm";
+  amount_gt?: number;
+  amount_lt?: number;
+  amount_eq?: number;
+  reference_starts_with?: string;
+  phone_ends_with?: string;
+  phone_starts_with?: string;
+}
+
+export interface ScenarioRule {
+  when: ScenarioRuleConditions;
+  then: Scenario;
+}
+
+export interface ScenarioRequest {
+  amount: number;
+  network: "airtel" | "tnm";
+  reference: string;
+  phone: string;
+}
+
 export function isScenario(value: unknown): value is Scenario {
   return typeof value === "string"
     && scenarioCatalogue.some((scenario) => scenario.name === value);
+}
+
+export function findMatchingScenarioRule(
+  rules: ScenarioRule[],
+  request: ScenarioRequest
+): Scenario | undefined {
+  const matchingRule = rules.find(({ when }) =>
+    (when.network === undefined || when.network === request.network)
+    && (when.amount_gt === undefined || request.amount > when.amount_gt)
+    && (when.amount_lt === undefined || request.amount < when.amount_lt)
+    && (when.amount_eq === undefined || request.amount === when.amount_eq)
+    && (when.reference_starts_with === undefined
+      || request.reference.startsWith(when.reference_starts_with))
+    && (when.phone_ends_with === undefined || request.phone.endsWith(when.phone_ends_with))
+    && (when.phone_starts_with === undefined || request.phone.startsWith(when.phone_starts_with))
+  );
+  return matchingRule?.then;
 }
 
 export function getScenarioDefinition(name: Scenario): ScenarioDefinition {

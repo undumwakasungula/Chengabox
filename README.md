@@ -28,6 +28,10 @@ rules remain available; matching wallets take precedence over phone endings.
 See [docs/scenarios.md](docs/scenarios.md) for all outcomes and examples.
 Set `SANDBOX_LATE_WEBHOOK_DELAY_MS` to change the delay for the `late_webhook`
 scenario (default `30000` milliseconds).
+Use `chenga.config.json` to add ordered payment rules and optional chaos
+settings. Environment variables can configure random failures and delay jitter.
+See [docs/rules-and-chaos.md](docs/rules-and-chaos.md) for the settings and
+precedence.
 
 Create fake wallets to test insufficient balances and cumulative daily limits.
 See [docs/wallets.md](docs/wallets.md) for wallet endpoints and payment behavior.

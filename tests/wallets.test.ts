@@ -3,17 +3,27 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildServer, type BuiltServer } from "../src/server.js";
+import type { Config } from "../src/config.js";
 
 const servers: BuiltServer[] = [];
 const tempDirs: string[] = [];
 
-function setup(): BuiltServer {
+function setup(chaos: Config["chaos"] = { failureRate: 0, delayJitterMs: 0 }): BuiltServer {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chenga-wallet-test-"));
   tempDirs.push(dir);
   const server = buildServer({
     dbPath: path.join(dir, "sandbox.db"),
     delayMs: 5,
     apiKey: "sk_test_wallets",
+    config: {
+      port: 3000,
+      delayMs: 5,
+      lateWebhookDelayMs: 30_000,
+      dbPath: path.join(dir, "sandbox.db"),
+      defaultCallbackUrl: null,
+      rules: [],
+      chaos,
+    },
   });
   servers.push(server);
   return server;
@@ -316,6 +326,33 @@ describe("wallet-backed payments", () => {
       headers: headers(),
     });
     expect(wallet.json().data.wallets[0].balance).toBe(10000);
+  });
+
+  it("applies automatic chaos before wallet outcomes but not explicit scenarios", async () => {
+    const server = setup({ failureRate: 1, delayJitterMs: 0, seed: 1 });
+    await createWallet(server, {
+      phone: "0991234567",
+      network: "airtel",
+      balance: 10000,
+    });
+
+    const randomized = await createPayment(server, 1000);
+    expect(randomized.json().data.scenario).toBe("failed");
+
+    const explicit = await createPayment(server, 2000, "0991234567", "airtel", {
+      scenario: "success",
+    });
+    expect(explicit.json().data.scenario).toBe("success");
+
+    const wallet = await server.app.inject({
+      method: "GET",
+      url: "/v1/wallets",
+      headers: headers(),
+    });
+    expect(wallet.json().data.wallets[0]).toMatchObject({
+      balance: 10000,
+      daily_spent_today: 0,
+    });
   });
 
   it("reserves wallet balance atomically across concurrent payments", async () => {
