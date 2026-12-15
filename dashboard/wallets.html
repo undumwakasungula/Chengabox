@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chenga | Wallets</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Chenga <span>Sandbox</span></a>
+    <nav aria-label="Main navigation">
+      <a href="/">Payments</a>
+      <a href="/scenarios.html">Scenarios</a>
+      <a aria-current="page" href="/wallets.html">Wallets</a>
+      <a href="/webhooks.html">Webhooks</a>
+      <a href="/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <h1>Wallets</h1>
+        <p>Fake balances used to determine automatic payment outcomes.</p>
+      </div>
+      <button class="secondary-button" id="refresh-wallets" type="button">Refresh</button>
+    </div>
+    <p class="notice" id="page-message" role="status" aria-live="polite"></p>
+    <section class="wallet-form" aria-labelledby="create-wallet-heading">
+      <h2 id="create-wallet-heading">Create test wallet</h2>
+      <form id="create-wallet-form">
+        <label>
+          Phone
+          <input name="phone" type="tel" value="0991234567" required>
+        </label>
+        <label>
+          Network
+          <select name="network" required>
+            <option value="airtel">Airtel</option>
+            <option value="tnm">TNM</option>
+          </select>
+        </label>
+        <label>
+          Balance (MWK)
+          <input name="balance" type="number" min="0" step="1" value="10000" required>
+        </label>
+        <label>
+          Daily limit (MWK, optional)
+          <input name="daily_limit" type="number" min="0" step="1">
+        </label>
+        <label>
+          PIN attempts remaining (optional)
+          <input name="pin_attempts_remaining" type="number" min="0" step="1">
+        </label>
+        <button type="submit">Create wallet</button>
+      </form>
+    </section>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Wallet ID</th>
+            <th scope="col">Phone</th>
+            <th scope="col">Network</th>
+            <th scope="col">Balance</th>
+            <th scope="col">Daily limit</th>
+            <th scope="col">Spent today</th>
+            <th scope="col">PIN attempts</th>
+            <th scope="col">Adjust balance</th>
+          </tr>
+        </thead>
+        <tbody id="wallets-body"></tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

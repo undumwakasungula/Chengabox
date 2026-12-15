@@ -3,8 +3,10 @@
 These inputs are retained for existing tests and integrations. New integrations
 can choose a scenario directly in the request; see [the scenario catalogue](scenarios.md).
 An explicit body scenario or `X-Chenga-Scenario` header overrides these rules.
-Without an explicit choice, every payment is initially returned as `pending`.
-After `SANDBOX_DELAY_MS` (default `3000` ms), the sandbox applies the outcome.
+Without an explicit choice, a matching wallet determines the outcome after the
+amount-13 rule. Phone endings apply only when no matching wallet exists.
+Payments are initially returned as `pending`; after `SANDBOX_DELAY_MS` (default
+`3000` ms), the sandbox applies the outcome.
 
 ## Phone endings
 
@@ -20,7 +22,9 @@ After `SANDBOX_DELAY_MS` (default `3000` ms), the sandbox applies the outcome.
 
 ## Amount rule
 
-An amount of exactly `13` MWK fails with `failure_code: "insufficient_funds"` regardless of the phone ending. This rule takes precedence over phone-ending rules when no explicit scenario is given.
+An amount of exactly `13` MWK fails with `failure_code: "insufficient_funds"`
+regardless of the phone ending or wallet balance. An explicit scenario can
+override this rule.
 
 To resolve a pending payment through the API:
 

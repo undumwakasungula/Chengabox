@@ -29,6 +29,21 @@ export function openDatabase(dbPath: string): Database.Database {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS wallets (
+      id TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      network TEXT NOT NULL,
+      balance INTEGER NOT NULL CHECK (balance >= 0),
+      daily_limit INTEGER CHECK (daily_limit IS NULL OR daily_limit >= 0),
+      daily_spent INTEGER NOT NULL DEFAULT 0 CHECK (daily_spent >= 0),
+      daily_spent_date TEXT NOT NULL,
+      pin_attempts_remaining INTEGER
+        CHECK (pin_attempts_remaining IS NULL OR pin_attempts_remaining >= 0),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (phone, network)
+    );
+
     CREATE TABLE IF NOT EXISTS webhook_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       default_url TEXT,

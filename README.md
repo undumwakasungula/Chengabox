@@ -24,10 +24,13 @@ curl -X POST http://127.0.0.1:3000/v1/payments \
 The scenario can also be selected with the `X-Chenga-Scenario` header. The
 scenario catalogue is available at `GET /v1/scenarios`, and the dashboard has a
 scenario list and a test-payment form. The existing phone-ending and MWK 13
-rules continue to work when no scenario is specified. See
-[docs/scenarios.md](docs/scenarios.md) for all outcomes and examples.
+rules remain available; matching wallets take precedence over phone endings.
+See [docs/scenarios.md](docs/scenarios.md) for all outcomes and examples.
 Set `SANDBOX_LATE_WEBHOOK_DELAY_MS` to change the delay for the `late_webhook`
 scenario (default `30000` milliseconds).
+
+Create fake wallets to test insufficient balances and cumulative daily limits.
+See [docs/wallets.md](docs/wallets.md) for wallet endpoints and payment behavior.
 
 To run it without a global installation:
 

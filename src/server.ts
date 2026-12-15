@@ -8,6 +8,7 @@ import { registerPaymentRoutes } from "./routes/payments.js";
 import { registerWebhookRoutes } from "./routes/webhooks.js";
 import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerTestdataRoutes } from "./routes/testdata.js";
+import { registerWalletRoutes } from "./routes/wallets.js";
 import { ScenarioEngine } from "./scenarios/engine.js";
 import { WebhookDispatcher, type WebhookDispatcherOptions } from "./webhooks/dispatcher.js";
 import { errorResponse } from "./shapes/payment.js";
@@ -69,6 +70,7 @@ export function buildServer(options: ServerOptions = {}): BuiltServer {
     options.lateWebhookDelayMs ?? config.lateWebhookDelayMs
   );
   registerPaymentRoutes(app, db, engine);
+  registerWalletRoutes(app, db);
   registerWebhookRoutes(app, db, dispatcher);
   registerTestdataRoutes(app, db);
 

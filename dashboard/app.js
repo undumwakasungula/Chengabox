@@ -87,12 +87,69 @@ async function loadScenarioOptions() {
   try {
     const result = await requestJson("/dashboard/api/scenarios");
     select.replaceChildren();
+    const automatic = document.createElement("option");
+    automatic.value = "";
+    automatic.textContent = "Automatic (wallet / legacy rules)";
+    select.append(automatic);
     for (const scenario of result.scenarios) {
       const option = document.createElement("option");
       option.value = scenario.name;
       option.textContent = scenario.name;
       select.append(option);
     }
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+async function loadWallets() {
+  const tableBody = document.querySelector("#wallets-body");
+  if (!tableBody) return;
+  try {
+    const result = await requestJson("/dashboard/api/wallets");
+    tableBody.replaceChildren();
+    if (result.wallets.length === 0) {
+      const row = document.createElement("tr");
+      const cell = makeCell("No wallets yet. Create a test wallet above.", "empty-row");
+      cell.colSpan = 8;
+      row.append(cell);
+      tableBody.append(row);
+      showMessage("");
+      return;
+    }
+
+    for (const wallet of result.wallets) {
+      const row = document.createElement("tr");
+      row.append(
+        makeCell(wallet.id, "mono"),
+        makeCell(wallet.phone, "mono"),
+        makeCell(wallet.network),
+        makeCell(`${wallet.balance} MWK`),
+        makeCell(wallet.daily_limit === null ? "No limit" : `${wallet.daily_limit} MWK`),
+        makeCell(`${wallet.daily_spent_today} MWK`),
+        makeCell(wallet.pin_attempts_remaining ?? "Not set")
+      );
+
+      const actionCell = document.createElement("td");
+      const group = document.createElement("div");
+      group.className = "action-group";
+      const balanceInput = document.createElement("input");
+      balanceInput.type = "number";
+      balanceInput.min = "0";
+      balanceInput.step = "1";
+      balanceInput.value = String(wallet.balance);
+      balanceInput.className = "wallet-balance-input";
+      balanceInput.setAttribute("aria-label", `New balance for ${wallet.phone}`);
+      const adjustButton = document.createElement("button");
+      adjustButton.type = "button";
+      adjustButton.textContent = "Save";
+      adjustButton.dataset.walletId = wallet.id;
+      group.append(balanceInput, adjustButton);
+      actionCell.append(group);
+      row.append(actionCell);
+      tableBody.append(row);
+    }
+    showMessage("");
   } catch (error) {
     showMessage(error.message, true);
   }
@@ -199,12 +256,21 @@ async function loadSettings() {
 document.querySelector("#refresh-payments")?.addEventListener("click", loadPayments);
 document.querySelector("#refresh-webhooks")?.addEventListener("click", loadWebhooks);
 document.querySelector("#refresh-scenarios")?.addEventListener("click", loadScenarios);
+document.querySelector("#refresh-wallets")?.addEventListener("click", loadWallets);
 
 document.querySelector("#create-payment-form")?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const formData = new FormData(form);
   const submitButton = form.querySelector("button[type=submit]");
+  const sandbox = {};
+  const selectedScenario = formData.get("scenario");
+  if (selectedScenario) {
+    sandbox.scenario = selectedScenario;
+  }
+  if (formData.get("delay_ms") !== "") {
+    sandbox.delay_ms = Number(formData.get("delay_ms"));
+  }
   submitButton.disabled = true;
   try {
     await requestJson("/dashboard/api/payments", {
@@ -216,12 +282,7 @@ document.querySelector("#create-payment-form")?.addEventListener("submit", async
         phone: formData.get("phone"),
         network: formData.get("network"),
         reference: formData.get("reference"),
-        sandbox: {
-          scenario: formData.get("scenario"),
-          ...(formData.get("delay_ms") === "" ? {} : {
-            delay_ms: Number(formData.get("delay_ms")),
-          }),
-        },
+        sandbox,
       }),
     });
     await loadPayments();
@@ -230,6 +291,57 @@ document.querySelector("#create-payment-form")?.addEventListener("submit", async
     showMessage(error.message, true);
   } finally {
     submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#create-wallet-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const submitButton = form.querySelector("button[type=submit]");
+  const wallet = {
+    phone: formData.get("phone"),
+    network: formData.get("network"),
+    balance: Number(formData.get("balance")),
+  };
+  if (formData.get("daily_limit") !== "") {
+    wallet.daily_limit = Number(formData.get("daily_limit"));
+  }
+  if (formData.get("pin_attempts_remaining") !== "") {
+    wallet.pin_attempts_remaining = Number(formData.get("pin_attempts_remaining"));
+  }
+  submitButton.disabled = true;
+  try {
+    await requestJson("/dashboard/api/wallets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(wallet),
+    });
+    await loadWallets();
+    showMessage("Test wallet created.");
+  } catch (error) {
+    showMessage(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+document.querySelector("#wallets-body")?.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-wallet-id]");
+  if (!button) return;
+  const balanceInput = button.parentElement.querySelector(".wallet-balance-input");
+  button.disabled = true;
+  try {
+    await requestJson(`/dashboard/api/wallets/${encodeURIComponent(button.dataset.walletId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ balance: Number(balanceInput.value) }),
+    });
+    await loadWallets();
+    showMessage("Wallet balance updated.");
+  } catch (error) {
+    showMessage(error.message, true);
+    button.disabled = false;
   }
 });
 
@@ -272,6 +384,8 @@ if (document.querySelector("#payments-body")) {
   setInterval(loadPayments, 4000);
 } else if (document.querySelector("#scenarios-body")) {
   loadScenarios();
+} else if (document.querySelector("#wallets-body")) {
+  loadWallets();
 } else if (document.querySelector("#webhooks-body")) {
   loadWebhooks();
 } else if (document.querySelector("#webhook-secret")) {

@@ -33,6 +33,66 @@ export interface WebhookSettingsRow {
   secret: string;
 }
 
+export interface WalletRow {
+  id: string;
+  phone: string;
+  network: "airtel" | "tnm";
+  balance: number;
+  daily_limit: number | null;
+  daily_spent: number;
+  daily_spent_date: string;
+  pin_attempts_remaining: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function insertWallet(db: Database.Database, wallet: WalletRow): void {
+  db.prepare(`
+    INSERT INTO wallets (
+      id, phone, network, balance, daily_limit, daily_spent, daily_spent_date,
+      pin_attempts_remaining, created_at, updated_at
+    ) VALUES (
+      @id, @phone, @network, @balance, @daily_limit, @daily_spent, @daily_spent_date,
+      @pin_attempts_remaining, @created_at, @updated_at
+    )
+  `).run(wallet);
+}
+
+export function getWallet(db: Database.Database, id: string): WalletRow | undefined {
+  return db.prepare("SELECT * FROM wallets WHERE id = ?").get(id) as WalletRow | undefined;
+}
+
+export function getWalletForPhone(
+  db: Database.Database,
+  phone: string,
+  network: string
+): WalletRow | undefined {
+  return db.prepare("SELECT * FROM wallets WHERE phone = ? AND network = ?")
+    .get(phone, network) as WalletRow | undefined;
+}
+
+export function listWallets(db: Database.Database): WalletRow[] {
+  return db.prepare("SELECT * FROM wallets ORDER BY created_at DESC, id DESC")
+    .all() as WalletRow[];
+}
+
+export function updateWallet(db: Database.Database, wallet: WalletRow): void {
+  db.prepare(`
+    UPDATE wallets SET
+      balance = @balance,
+      daily_limit = @daily_limit,
+      daily_spent = @daily_spent,
+      daily_spent_date = @daily_spent_date,
+      pin_attempts_remaining = @pin_attempts_remaining,
+      updated_at = @updated_at
+    WHERE id = @id
+  `).run(wallet);
+}
+
+export function deleteWallet(db: Database.Database, id: string): boolean {
+  return db.prepare("DELETE FROM wallets WHERE id = ?").run(id).changes > 0;
+}
+
 export function createPayment(db: Database.Database, payment: PaymentRow): void {
   db.prepare(`
     INSERT INTO payments (

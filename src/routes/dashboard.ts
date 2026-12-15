@@ -6,9 +6,11 @@ import Database from "better-sqlite3";
 import { z } from "zod";
 import {
   getPayment,
+  deleteWallet,
   getWebhookSettings,
   listPayments,
   listWebhookDeliveries,
+  listWallets,
 } from "../db/queries.js";
 import {
   createPaymentSchema,
@@ -20,6 +22,12 @@ import { ScenarioEngine } from "../scenarios/engine.js";
 import { scenarioCatalogue } from "../scenarios/rules.js";
 import { WebhookDispatcher } from "../webhooks/dispatcher.js";
 import { createSandboxPayment, selectScenario } from "./payments.js";
+import {
+  createWalletSchema,
+  updateWalletSchema,
+  walletResponse,
+} from "../shapes/wallet.js";
+import { createWalletRecord, updateWalletRecord } from "../wallets/service.js";
 
 export function registerDashboardRoutes(
   app: FastifyInstance,
@@ -38,6 +46,7 @@ export function registerDashboardRoutes(
   app.get("/webhooks.html", serveFile("webhooks.html", "text/html; charset=utf-8"));
   app.get("/settings.html", serveFile("settings.html", "text/html; charset=utf-8"));
   app.get("/scenarios.html", serveFile("scenarios.html", "text/html; charset=utf-8"));
+  app.get("/wallets.html", serveFile("wallets.html", "text/html; charset=utf-8"));
   app.get("/styles.css", serveFile("styles.css", "text/css; charset=utf-8"));
   app.get("/app.js", serveFile("app.js", "text/javascript; charset=utf-8"));
 
@@ -92,12 +101,14 @@ export function registerDashboardRoutes(
       ));
     }
 
+    const hasExplicitScenario = body.data.sandbox?.scenario !== undefined;
     const payment = createSandboxPayment(
       db,
       engine,
       body.data,
       selected.scenario,
-      body.data.sandbox?.delay_ms
+      body.data.sandbox?.delay_ms,
+      !hasExplicitScenario
     );
     return reply.code(201).send(successResponse({
       id: payment.id,
@@ -114,6 +125,62 @@ export function registerDashboardRoutes(
 
   app.get("/dashboard/api/scenarios", async (_request, reply) => {
     return reply.send(successResponse({ scenarios: scenarioCatalogue }));
+  });
+
+  app.get("/dashboard/api/wallets", async (_request, reply) => {
+    return reply.send(successResponse({
+      wallets: listWallets(db).map(walletResponse),
+    }));
+  });
+
+  app.post("/dashboard/api/wallets", async (request, reply) => {
+    const body = createWalletSchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.code(400).send(errorResponse(
+        "invalid_wallet",
+        "Enter a valid phone, network, non-negative integer balance, and optional limits."
+      ));
+    }
+    if (!isPlausibleMalawiPhone(body.data.phone)) {
+      return reply.code(400).send(errorResponse(
+        "invalid_phone",
+        "Phone number is not a valid Malawian number."
+      ));
+    }
+
+    const wallet = createWalletRecord(db, body.data);
+    if (!wallet) {
+      return reply.code(409).send(errorResponse(
+        "wallet_exists",
+        "A wallet already exists for this phone and network."
+      ));
+    }
+    return reply.code(201).send(successResponse({ wallet: walletResponse(wallet) }));
+  });
+
+  app.patch("/dashboard/api/wallets/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = updateWalletSchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.code(400).send(errorResponse(
+        "invalid_wallet",
+        "Provide at least one wallet field using non-negative integers."
+      ));
+    }
+
+    const wallet = updateWalletRecord(db, id, body.data);
+    if (!wallet) {
+      return reply.code(404).send(errorResponse("not_found", "Wallet was not found."));
+    }
+    return reply.send(successResponse({ wallet: walletResponse(wallet) }));
+  });
+
+  app.delete("/dashboard/api/wallets/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!deleteWallet(db, id)) {
+      return reply.code(404).send(errorResponse("not_found", "Wallet was not found."));
+    }
+    return reply.send(successResponse({ deleted: true }));
   });
 
   app.post("/dashboard/api/payments/:id/resolve", async (request, reply) => {

@@ -212,26 +212,30 @@ button:disabled {
   color: var(--failed);
 }
 
-.create-payment {
+.create-payment,
+.wallet-form {
   margin: 1.5rem 0;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 5px;
 }
 
-.create-payment h2 {
+.create-payment h2,
+.wallet-form h2 {
   margin: 0 0 1rem;
   font-size: 1.1rem;
 }
 
-.create-payment form {
+.create-payment form,
+.wallet-form form {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 0.85rem;
 }
 
-.create-payment label {
+.create-payment label,
+.wallet-form label {
   display: grid;
   gap: 0.35rem;
   color: var(--muted);
@@ -239,7 +243,10 @@ button:disabled {
 }
 
 .create-payment input,
-.create-payment select {
+.create-payment select,
+.wallet-form input,
+.wallet-form select,
+.wallet-balance-input {
   min-height: 36px;
   min-width: 130px;
   padding: 0.4rem 0.5rem;

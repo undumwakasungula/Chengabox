@@ -55,11 +55,13 @@ Example:
 }
 ```
 
-`sandbox.scenario` takes precedence over the `X-Chenga-Scenario` header. The
-header takes precedence over the legacy phone-ending and amount rules. Without
-any of them, the scenario is `success`. Invalid names return `invalid_scenario`
-with the valid names in the error message. Scenarios `network_unavailable` and
-`server_error` return HTTP 503 and 500 respectively and do not create a payment.
+`sandbox.scenario` takes precedence over the `X-Chenga-Scenario` header. Without
+an explicit scenario, amount `13` MWK still selects `insufficient_funds`; a
+matching wallet is then used before legacy phone-ending rules. Phones without a
+matching wallet retain the existing magic-ending and default-success behavior.
+Invalid names return `invalid_scenario` with the valid names in the error
+message. Scenarios `network_unavailable` and `server_error` return HTTP 503 and
+500 respectively and do not create a payment.
 
 The response contains a `data.id` such as `pay_...`, an initial `state` of
 `pending`, and the selected `scenario`.
@@ -86,6 +88,13 @@ Resolve a pending payment manually:
 ```
 
 Allowed states are `success`, `failed`, and `cancelled`. For a failed payment, optional `failure_code` can be supplied. Only pending payments can be resolved.
+
+## Wallets
+
+Wallet endpoints require the API key. Create and manage fake wallet balances with
+`POST /v1/wallets`, `GET /v1/wallets`, `GET /v1/wallets/{id}`,
+`PATCH /v1/wallets/{id}`, and `DELETE /v1/wallets/{id}`. See
+[test wallets](wallets.md) for fields, examples, and payment behavior.
 
 ## Webhooks
 

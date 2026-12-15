@@ -18,6 +18,7 @@ import {
   scenarioCatalogue,
   type Scenario,
 } from "../scenarios/rules.js";
+import { decideWalletScenario } from "../wallets/service.js";
 
 const paymentListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -124,12 +125,15 @@ export function registerPaymentRoutes(
         ));
       }
 
+      const hasExplicitScenario = body.data.sandbox?.scenario !== undefined
+        || request.headers["x-chenga-scenario"] !== undefined;
       const payment = createSandboxPayment(
         db,
         engine,
         body.data,
         selected.scenario,
-        body.data.sandbox?.delay_ms
+        body.data.sandbox?.delay_ms,
+        !hasExplicitScenario
       );
 
       return reply.code(201).send(successResponse({
@@ -247,24 +251,31 @@ export function createSandboxPayment(
   engine: ScenarioEngine,
   input: CreatePaymentInput,
   scenario: Scenario,
-  delayMs?: number
+  delayMs?: number,
+  useWallet = false
 ) {
-  const now = new Date().toISOString();
-  const payment = {
-    id: createPaymentId(),
-    amount: input.amount,
-    currency: input.currency,
-    phone: input.phone,
-    network: input.network,
-    reference: input.reference,
-    state: "pending" as const,
-    scenario,
-    failure_code: getScenarioDefinition(scenario).failure_code,
-    callback_url: input.callback_url ?? null,
-    created_at: now,
-    updated_at: now,
-  };
-  createPayment(db, payment);
+  const payment = db.transaction(() => {
+    const selectedScenario = useWallet && input.amount !== 13
+      ? decideWalletScenario(db, input.phone, input.network, input.amount) ?? scenario
+      : scenario;
+    const now = new Date().toISOString();
+    const record = {
+      id: createPaymentId(),
+      amount: input.amount,
+      currency: input.currency,
+      phone: input.phone,
+      network: input.network,
+      reference: input.reference,
+      state: "pending" as const,
+      scenario: selectedScenario,
+      failure_code: getScenarioDefinition(selectedScenario).failure_code,
+      callback_url: input.callback_url ?? null,
+      created_at: now,
+      updated_at: now,
+    };
+    createPayment(db, record);
+    return record;
+  }).immediate();
   engine.schedule(payment, delayMs);
   return payment;
 }

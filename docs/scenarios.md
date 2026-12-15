@@ -43,10 +43,11 @@ curl -X POST http://127.0.0.1:3000/v1/payments \
   -d '{"amount":5000,"currency":"MWK","phone":"0991234567","network":"airtel","reference":"timeout-test"}'
 ```
 
-Precedence is: `sandbox.scenario`, `X-Chenga-Scenario`, legacy phone/amount
-rules, then `success`. The legacy phone endings `0000` through `0005` and amount
-`13` MWK retain their existing behavior if neither explicit selector is given.
-An invalid explicit name returns HTTP 400 and lists the valid scenario names.
+Precedence is: `sandbox.scenario`, `X-Chenga-Scenario`, the amount-13
+`insufficient_funds` rule, a matching wallet, legacy phone endings, then
+`success`. Phone endings `0000` through `0005` retain their existing behavior
+when no matching wallet or explicit selector is given. An invalid explicit name
+returns HTTP 400 and lists the valid scenario names.
 `network_unavailable` and `server_error` return HTTP 503 and 500 on the create
 request and do not create a payment.
 
