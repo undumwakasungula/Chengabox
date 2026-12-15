@@ -39,6 +39,8 @@ Create a fake payment. Required JSON fields:
 | `network` | `airtel` or `tnm` |
 | `reference` | Non-empty string |
 | `callback_url` | Optional URL; webhook delivery only allows localhost targets |
+| `sandbox.scenario` | Optional scenario name; see [scenario catalogue](scenarios.md) |
+| `sandbox.delay_ms` | Optional non-negative integer delay in milliseconds |
 
 Example:
 
@@ -48,11 +50,24 @@ Example:
   "currency": "MWK",
   "phone": "0991230000",
   "network": "airtel",
-  "reference": "order-1001"
+  "reference": "order-1001",
+  "sandbox": { "scenario": "insufficient_funds", "delay_ms": 8000 }
 }
 ```
 
-The response contains a `data.id` such as `pay_...` and an initial `state` of `pending`.
+`sandbox.scenario` takes precedence over the `X-Chenga-Scenario` header. The
+header takes precedence over the legacy phone-ending and amount rules. Without
+any of them, the scenario is `success`. Invalid names return `invalid_scenario`
+with the valid names in the error message. Scenarios `network_unavailable` and
+`server_error` return HTTP 503 and 500 respectively and do not create a payment.
+
+The response contains a `data.id` such as `pay_...`, an initial `state` of
+`pending`, and the selected `scenario`.
+
+### `GET /v1/scenarios`
+
+Returns the complete scenario catalogue with each scenario's description,
+resulting state, failure code, and webhook behavior.
 
 ### `GET /v1/payments/{id}`
 

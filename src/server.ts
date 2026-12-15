@@ -58,9 +58,16 @@ export function buildServer(options: ServerOptions = {}): BuiltServer {
     db,
     delayMs,
     dispatcher,
-    options.lateWebhookDelayMs
+    options.lateWebhookDelayMs ?? config.lateWebhookDelayMs
   );
-  registerDashboardRoutes(app, db, engine, dispatcher, delayMs);
+  registerDashboardRoutes(
+    app,
+    db,
+    engine,
+    dispatcher,
+    delayMs,
+    options.lateWebhookDelayMs ?? config.lateWebhookDelayMs
+  );
   registerPaymentRoutes(app, db, engine);
   registerWebhookRoutes(app, db, dispatcher);
   registerTestdataRoutes(app, db);

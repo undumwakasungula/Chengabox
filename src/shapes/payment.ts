@@ -7,6 +7,10 @@ export const createPaymentSchema = z.object({
   network: z.enum(["airtel", "tnm"]),
   reference: z.string().trim().min(1),
   callback_url: z.string().url().optional(),
+  sandbox: z.object({
+    scenario: z.string().optional(),
+    delay_ms: z.number().int().nonnegative().optional(),
+  }).strict().optional(),
 }).strict();
 
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;

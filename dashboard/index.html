@@ -12,6 +12,7 @@
     <a class="brand" href="/">Chenga <span>Sandbox</span></a>
     <nav aria-label="Main navigation">
       <a aria-current="page" href="/">Payments</a>
+      <a href="/scenarios.html">Scenarios</a>
       <a href="/webhooks.html">Webhooks</a>
       <a href="/settings.html">Settings</a>
     </nav>
@@ -25,6 +26,41 @@
       <button class="secondary-button" id="refresh-payments" type="button">Refresh</button>
     </div>
     <p class="notice" id="page-message" role="status" aria-live="polite"></p>
+    <section class="create-payment" aria-labelledby="create-payment-heading">
+      <h2 id="create-payment-heading">Create test payment</h2>
+      <form id="create-payment-form">
+        <label>
+          Amount (MWK)
+          <input name="amount" type="number" min="1" step="1" value="5000" required>
+        </label>
+        <label>
+          Phone
+          <input name="phone" type="tel" value="0991234567" required>
+        </label>
+        <label>
+          Network
+          <select name="network" required>
+            <option value="airtel">Airtel</option>
+            <option value="tnm">TNM</option>
+          </select>
+        </label>
+        <label>
+          Reference
+          <input name="reference" type="text" value="dashboard-test" required>
+        </label>
+        <label>
+          Scenario
+          <select name="scenario" id="payment-scenario" required>
+            <option value="">Loading scenarios…</option>
+          </select>
+        </label>
+        <label>
+          Delay (ms, optional)
+          <input name="delay_ms" type="number" min="0" step="1">
+        </label>
+        <button type="submit">Create payment</button>
+      </form>
+    </section>
     <div class="table-wrap">
       <table>
         <thead>
@@ -33,6 +69,7 @@
             <th scope="col">Reference</th>
             <th scope="col">Amount</th>
             <th scope="col">Phone</th>
+            <th scope="col">Scenario</th>
             <th scope="col">State</th>
             <th scope="col">Created</th>
             <th scope="col">Actions</th>

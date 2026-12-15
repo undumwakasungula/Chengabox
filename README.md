@@ -2,18 +2,47 @@
 
 Chenga is a local Malawi payment sandbox. It runs offline and uses only fake payment data.
 
-## Quick start
+## Install from npm
+
+Requires Node.js 22 or later. Install the command globally, then run it from
+the directory where you want the local sandbox database to be stored:
 
 ```bash
-npm install
-npm run dev
-npm run test
+npm install --global chenga
+chenga
+```
+
+Create a payment by choosing a scenario explicitly:
+
+```bash
+curl -X POST http://127.0.0.1:3000/v1/payments \
+  -H "Authorization: Bearer sk_test_replace_with_your_key" \
+  -H "Content-Type: application/json" \
+  -d '{"amount":5000,"currency":"MWK","phone":"0991234567","network":"airtel","reference":"order-1001","sandbox":{"scenario":"wrong_pin"}}'
+```
+
+The scenario can also be selected with the `X-Chenga-Scenario` header. The
+scenario catalogue is available at `GET /v1/scenarios`, and the dashboard has a
+scenario list and a test-payment form. The existing phone-ending and MWK 13
+rules continue to work when no scenario is specified. See
+[docs/scenarios.md](docs/scenarios.md) for all outcomes and examples.
+Set `SANDBOX_LATE_WEBHOOK_DELAY_MS` to change the delay for the `late_webhook`
+scenario (default `30000` milliseconds).
+
+To run it without a global installation:
+
+```bash
+npx chenga
 ```
 
 On first start, the server prints one API key. Keep that key for local requests.
+The server listens on `127.0.0.1:3000` by default. The database is stored at
+`./data/sandbox.db` relative to the directory where you run the command.
 
-The dashboard is available at [http://127.0.0.1:3000](http://127.0.0.1:3000).
-It includes payment controls, webhook delivery history and local settings.
+If you lose the API key, run `chenga reset-api-key` from that same directory.
+It prints a replacement key without deleting sandbox data; the old key stops
+working immediately. If you set `DATABASE_PATH`, use the same value when
+resetting the key.
 
 ## Install from npm
 
@@ -39,15 +68,6 @@ resetting the key.
 Start at [docs/index.md](docs/index.md) for the API reference, local setup,
 webhook verification, payment scenarios, fake test data, and examples in
 JavaScript, Python, and PHP.
-
-## Create a payment
-
-```bash
-curl -X POST http://127.0.0.1:3000/v1/payments \
-  -H "Authorization: Bearer sk_test_replace_with_your_key" \
-  -H "Content-Type: application/json" \
-  -d '{"amount":5000,"currency":"MWK","phone":"0991230000","network":"airtel","reference":"order-1001"}'
-```
 
 ## Webhook testing
 
@@ -87,3 +107,13 @@ docker compose up --build
 The service is published on `127.0.0.1:3000`, and its SQLite database is kept
 in the `chenga-data` named volume. Compose does not expose the dashboard or API
 to other machines on the network.
+
+## Contributing
+
+These are steps for people who clone the repository:
+
+```bash
+npm install
+npm run dev
+npm run test
+```

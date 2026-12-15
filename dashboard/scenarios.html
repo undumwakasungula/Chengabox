@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chenga | Scenarios</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Chenga <span>Sandbox</span></a>
+    <nav aria-label="Main navigation">
+      <a href="/">Payments</a>
+      <a aria-current="page" href="/scenarios.html">Scenarios</a>
+      <a href="/webhooks.html">Webhooks</a>
+      <a href="/settings.html">Settings</a>
+    </nav>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <h1>Scenarios</h1>
+        <p>Available payment outcomes and their webhook behavior.</p>
+      </div>
+      <button class="secondary-button" id="refresh-scenarios" type="button">Refresh</button>
+    </div>
+    <p class="notice" id="page-message" role="status" aria-live="polite"></p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Description</th>
+            <th scope="col">Resulting state</th>
+            <th scope="col">Failure code</th>
+            <th scope="col">Affects webhooks</th>
+          </tr>
+        </thead>
+        <tbody id="scenarios-body"></tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

@@ -29,9 +29,20 @@
     "malawi",
     "payments",
     "sandbox",
+    "mock",
+    "mobile-money",
+    "api",
     "testing",
     "webhooks"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/undumwakasungula/Chengabox.git"
+  },
+  "homepage": "https://github.com/undumwakasungula/Chengabox#readme",
+  "bugs": {
+    "url": "https://github.com/undumwakasungula/Chengabox/issues"
+  },
   "author": "",
   "license": "MIT",
   "type": "module",

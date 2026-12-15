@@ -37,7 +37,7 @@ async function loadPayments() {
     if (result.payments.length === 0) {
       const row = document.createElement("tr");
       const cell = makeCell("No payments yet. Create one with POST /v1/payments.", "empty-row");
-      cell.colSpan = 7;
+      cell.colSpan = 8;
       row.append(cell);
       tableBody.append(row);
       showMessage("");
@@ -50,7 +50,8 @@ async function loadPayments() {
         makeCell(payment.id, "mono"),
         makeCell(payment.reference),
         makeCell(`${payment.amount} ${payment.currency}`),
-        makeCell(payment.phone, "mono")
+        makeCell(payment.phone, "mono"),
+        makeCell(payment.scenario, "mono")
       );
       const state = makeCell(payment.state, `state state-${payment.state}`);
       row.append(state, makeCell(formatTime(payment.created_at)));
@@ -72,6 +73,46 @@ async function loadPayments() {
         actions.textContent = "—";
       }
       row.append(actions);
+      tableBody.append(row);
+    }
+    showMessage("");
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+async function loadScenarioOptions() {
+  const select = document.querySelector("#payment-scenario");
+  if (!select) return;
+  try {
+    const result = await requestJson("/dashboard/api/scenarios");
+    select.replaceChildren();
+    for (const scenario of result.scenarios) {
+      const option = document.createElement("option");
+      option.value = scenario.name;
+      option.textContent = scenario.name;
+      select.append(option);
+    }
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+}
+
+async function loadScenarios() {
+  const tableBody = document.querySelector("#scenarios-body");
+  if (!tableBody) return;
+  try {
+    const result = await requestJson("/dashboard/api/scenarios");
+    tableBody.replaceChildren();
+    for (const scenario of result.scenarios) {
+      const row = document.createElement("tr");
+      row.append(
+        makeCell(scenario.name, "mono"),
+        makeCell(scenario.description),
+        makeCell(scenario.resulting_state),
+        makeCell(scenario.failure_code || "—", "mono"),
+        makeCell(scenario.affects_webhooks ? "Yes" : "No")
+      );
       tableBody.append(row);
     }
     showMessage("");
@@ -147,6 +188,8 @@ async function loadSettings() {
       settings.default_callback_url || "Not set";
     document.querySelector("#webhook-secret").textContent = settings.webhook_secret;
     document.querySelector("#delay-setting").textContent = `${settings.delay_ms} ms`;
+    document.querySelector("#late-webhook-delay-setting").textContent =
+      `${settings.late_webhook_delay_ms} ms`;
     showMessage("");
   } catch (error) {
     showMessage(error.message, true);
@@ -155,6 +198,40 @@ async function loadSettings() {
 
 document.querySelector("#refresh-payments")?.addEventListener("click", loadPayments);
 document.querySelector("#refresh-webhooks")?.addEventListener("click", loadWebhooks);
+document.querySelector("#refresh-scenarios")?.addEventListener("click", loadScenarios);
+
+document.querySelector("#create-payment-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const submitButton = form.querySelector("button[type=submit]");
+  submitButton.disabled = true;
+  try {
+    await requestJson("/dashboard/api/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        amount: Number(formData.get("amount")),
+        currency: "MWK",
+        phone: formData.get("phone"),
+        network: formData.get("network"),
+        reference: formData.get("reference"),
+        sandbox: {
+          scenario: formData.get("scenario"),
+          ...(formData.get("delay_ms") === "" ? {} : {
+            delay_ms: Number(formData.get("delay_ms")),
+          }),
+        },
+      }),
+    });
+    await loadPayments();
+    showMessage("Test payment created.");
+  } catch (error) {
+    showMessage(error.message, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
 
 document.querySelector("#payments-body")?.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-payment-id]");
@@ -191,7 +268,10 @@ document.querySelector("#webhooks-body")?.addEventListener("click", async (event
 
 if (document.querySelector("#payments-body")) {
   loadPayments();
+  loadScenarioOptions();
   setInterval(loadPayments, 4000);
+} else if (document.querySelector("#scenarios-body")) {
+  loadScenarios();
 } else if (document.querySelector("#webhooks-body")) {
   loadWebhooks();
 } else if (document.querySelector("#webhook-secret")) {

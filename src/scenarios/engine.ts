@@ -1,19 +1,10 @@
 import crypto from "node:crypto";
 import Database from "better-sqlite3";
-import { scenarioRules, type Scenario } from "./rules.js";
+import { getScenarioDefinition } from "./rules.js";
 import { getPayment, updatePaymentState, type PaymentRow } from "../db/queries.js";
 import { WebhookDispatcher, type PaymentEvent } from "../webhooks/dispatcher.js";
 
-export function decideScenario(amount: number, phone: string): { scenario: Scenario; failureCode: string | null } {
-  for (const rule of scenarioRules) {
-    const amountMatches = rule.matchesAmount ? rule.matchesAmount(amount) : true;
-    const phoneMatches = rule.matchesPhone ? rule.matchesPhone(phone) : true;
-    if (amountMatches && phoneMatches) {
-      return { scenario: rule.scenario, failureCode: rule.failureCode };
-    }
-  }
-  return { scenario: "success", failureCode: null };
-}
+export { decideScenario } from "./rules.js";
 
 export class ScenarioEngine {
   private paymentTimers = new Map<string, NodeJS.Timeout>();
@@ -27,8 +18,8 @@ export class ScenarioEngine {
     private lateWebhookDelayMs = 30_000
   ) {}
 
-  schedule(payment: PaymentRow): void {
-    if (payment.scenario === "pending") {
+  schedule(payment: PaymentRow, delayMs = this.delayMs): void {
+    if (payment.scenario === "pending_manual") {
       return;
     }
 
@@ -37,7 +28,7 @@ export class ScenarioEngine {
       this.completeScenario(payment.id).catch((error: unknown) => {
         console.error("Could not complete the payment scenario:", error);
       });
-    }, this.delayMs);
+    }, delayMs);
     this.paymentTimers.set(payment.id, timer);
   }
 
@@ -77,11 +68,10 @@ export class ScenarioEngine {
     if (!pending || pending.state !== "pending") {
       return;
     }
-    const state = pending.scenario === "expired"
-      ? "expired"
-      : pending.scenario === "failed" || pending.scenario === "insufficient_funds"
-        ? "failed"
-        : "success";
+    const state = getScenarioDefinition(pending.scenario).resulting_state;
+    if (state !== "success" && state !== "failed" && state !== "expired") {
+      return;
+    }
     updatePaymentState(this.db, paymentId, state, pending.failure_code);
     const completed = getPayment(this.db, paymentId);
     if (completed) {
@@ -90,12 +80,15 @@ export class ScenarioEngine {
   }
 
   private deliverForState(payment: PaymentRow, automatic: boolean): void {
+    if (payment.scenario === "success_no_webhook") {
+      return;
+    }
     const event = eventForState(payment.state);
     if (!event) {
       return;
     }
 
-    if (automatic && payment.scenario === "success_late") {
+    if (automatic && payment.scenario === "late_webhook") {
       const timer = setTimeout(() => {
         this.lateTimers.delete(timer);
         this.track(this.webhooks.dispatch(payment, event));
@@ -104,7 +97,7 @@ export class ScenarioEngine {
       return;
     }
 
-    const copies = automatic && payment.scenario === "success_duplicate" ? 2 : 1;
+    const copies = automatic && payment.scenario === "duplicate_webhook" ? 2 : 1;
     this.track(this.webhooks.dispatch(payment, event, copies));
   }
 

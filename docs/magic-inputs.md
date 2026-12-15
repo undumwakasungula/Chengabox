@@ -1,6 +1,10 @@
-# Payment scenarios (magic inputs)
+# Legacy payment magic inputs
 
-Every payment is initially returned as `pending`. After `SANDBOX_DELAY_MS` (default `3000` ms), the sandbox applies the scenario outcome. The delay can be set before launch.
+These inputs are retained for existing tests and integrations. New integrations
+can choose a scenario directly in the request; see [the scenario catalogue](scenarios.md).
+An explicit body scenario or `X-Chenga-Scenario` header overrides these rules.
+Without an explicit choice, every payment is initially returned as `pending`.
+After `SANDBOX_DELAY_MS` (default `3000` ms), the sandbox applies the outcome.
 
 ## Phone endings
 
@@ -16,7 +20,7 @@ Every payment is initially returned as `pending`. After `SANDBOX_DELAY_MS` (defa
 
 ## Amount rule
 
-An amount of exactly `13` MWK fails with `failure_code: "insufficient_funds"` regardless of the phone ending. This rule takes precedence over phone-ending rules.
+An amount of exactly `13` MWK fails with `failure_code: "insufficient_funds"` regardless of the phone ending. This rule takes precedence over phone-ending rules when no explicit scenario is given.
 
 To resolve a pending payment through the API:
 

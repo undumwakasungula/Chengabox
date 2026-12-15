@@ -7,9 +7,17 @@ import {
   errorResponse,
   isPlausibleMalawiPhone,
   successResponse,
+  type CreatePaymentInput,
 } from "../shapes/payment.js";
 import { createPayment, getPayment, listPayments } from "../db/queries.js";
-import { createPaymentId, decideScenario, ScenarioEngine } from "../scenarios/engine.js";
+import { createPaymentId, ScenarioEngine } from "../scenarios/engine.js";
+import {
+  decideScenario,
+  getScenarioDefinition,
+  isScenario,
+  scenarioCatalogue,
+  type Scenario,
+} from "../scenarios/rules.js";
 
 const paymentListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -28,6 +36,10 @@ export function registerPaymentRoutes(
 ): void {
   app.register(async (api) => {
     api.addHook("preHandler", authenticate(db));
+
+    api.get("/v1/scenarios", async (_request, reply) => {
+      return reply.send(successResponse({ scenarios: scenarioCatalogue }));
+    });
 
     api.post("/v1/payments", async (request, reply) => {
       const body = createPaymentSchema.safeParse(request.body);
@@ -86,24 +98,39 @@ export function registerPaymentRoutes(
         ));
       }
 
-      const now = new Date().toISOString();
-      const decided = decideScenario(body.data.amount, body.data.phone);
-      const payment = {
-        id: createPaymentId(),
-        amount: body.data.amount,
-        currency: body.data.currency,
-        phone: body.data.phone,
-        network: body.data.network,
-        reference: body.data.reference,
-        state: "pending" as const,
-        scenario: decided.scenario,
-        failure_code: decided.failureCode,
-        callback_url: body.data.callback_url ?? null,
-        created_at: now,
-        updated_at: now,
-      };
-      createPayment(db, payment);
-      engine.schedule(payment);
+      const selected = selectScenario(
+        body.data.sandbox?.scenario,
+        request.headers["x-chenga-scenario"],
+        body.data.amount,
+        body.data.phone
+      );
+      if (!selected.scenario) {
+        return reply.code(400).send(errorResponse(
+          "invalid_scenario",
+          selected.message
+        ));
+      }
+
+      if (selected.scenario === "network_unavailable") {
+        return reply.code(503).send(errorResponse(
+          "network_unavailable",
+          "The simulated mobile network is unavailable. Retry the request."
+        ));
+      }
+      if (selected.scenario === "server_error") {
+        return reply.code(500).send(errorResponse(
+          "server_error",
+          "The simulated payment service failed. Retry the request."
+        ));
+      }
+
+      const payment = createSandboxPayment(
+        db,
+        engine,
+        body.data,
+        selected.scenario,
+        body.data.sandbox?.delay_ms
+      );
 
       return reply.code(201).send(successResponse({
         id: payment.id,
@@ -113,6 +140,7 @@ export function registerPaymentRoutes(
         network: payment.network,
         reference: payment.reference,
         state: "pending",
+        scenario: payment.scenario,
         created_at: payment.created_at,
       }));
     });
@@ -155,6 +183,7 @@ export function registerPaymentRoutes(
         network: payment.network,
         reference: payment.reference,
         state: payment.state,
+        scenario: payment.scenario,
         created_at: payment.created_at,
       }));
       return reply.send(successResponse({
@@ -191,6 +220,53 @@ export function registerPaymentRoutes(
       return reply.send(successResponse(updated));
     });
   });
+}
+
+export function selectScenario(
+  bodyScenario: unknown,
+  headerScenario: unknown,
+  amount: number,
+  phone: string
+): { scenario: Scenario; message?: never } | { scenario?: never; message: string } {
+  const validNames = scenarioCatalogue.map((scenario) => scenario.name).join(", ");
+  if (bodyScenario !== undefined) {
+    return isScenario(bodyScenario)
+      ? { scenario: bodyScenario }
+      : { message: `Unknown scenario. Choose one of: ${validNames}.` };
+  }
+  if (headerScenario !== undefined) {
+    return isScenario(headerScenario)
+      ? { scenario: headerScenario }
+      : { message: `Unknown X-Chenga-Scenario value. Choose one of: ${validNames}.` };
+  }
+  return { scenario: decideScenario(amount, phone) };
+}
+
+export function createSandboxPayment(
+  db: Database.Database,
+  engine: ScenarioEngine,
+  input: CreatePaymentInput,
+  scenario: Scenario,
+  delayMs?: number
+) {
+  const now = new Date().toISOString();
+  const payment = {
+    id: createPaymentId(),
+    amount: input.amount,
+    currency: input.currency,
+    phone: input.phone,
+    network: input.network,
+    reference: input.reference,
+    state: "pending" as const,
+    scenario,
+    failure_code: getScenarioDefinition(scenario).failure_code,
+    callback_url: input.callback_url ?? null,
+    created_at: now,
+    updated_at: now,
+  };
+  createPayment(db, payment);
+  engine.schedule(payment, delayMs);
+  return payment;
 }
 
 function firstMissingPaymentField(body: unknown): string | undefined {

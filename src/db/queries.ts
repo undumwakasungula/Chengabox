@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import type { Scenario } from "../scenarios/rules.js";
 
 export interface PaymentRow {
   id: string;
@@ -8,7 +9,7 @@ export interface PaymentRow {
   network: string;
   reference: string;
   state: "created" | "pending" | "success" | "failed" | "expired" | "cancelled";
-  scenario: string;
+  scenario: Scenario;
   failure_code: string | null;
   callback_url: string | null;
   created_at: string;

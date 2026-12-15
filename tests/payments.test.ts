@@ -285,6 +285,197 @@ describe("payments API", () => {
     expect(payment.json().data.failure_code).toBe("insufficient_funds");
   });
 
+  it("uses explicit scenarios before headers and legacy inputs", async () => {
+    const server = setup(1000);
+    const bodyOverride = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: { ...headers(), "x-chenga-scenario": "timeout" },
+      payload: {
+        amount: 13,
+        currency: "MWK",
+        phone: "0991230002",
+        network: "airtel",
+        reference: "body-wins",
+        sandbox: { scenario: "success", delay_ms: 0 },
+      },
+    });
+    expect(bodyOverride.statusCode).toBe(201);
+    expect(bodyOverride.json().data.scenario).toBe("success");
+    const bodyPaymentId = bodyOverride.json().data.id as string;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const bodyPayment = await server.app.inject({
+      method: "GET",
+      url: `/v1/payments/${bodyPaymentId}`,
+      headers: headers(),
+    });
+    expect(bodyPayment.json().data.state).toBe("success");
+
+    const headerOverride = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: { ...headers(), "x-chenga-scenario": "wrong_pin" },
+      payload: {
+        amount: 13,
+        currency: "MWK",
+        phone: "0991230000",
+        network: "airtel",
+        reference: "header-wins",
+        sandbox: { delay_ms: 0 },
+      },
+    });
+    expect(headerOverride.statusCode).toBe(201);
+    expect(headerOverride.json().data.scenario).toBe("wrong_pin");
+    const headerPaymentId = headerOverride.json().data.id as string;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const headerPayment = await server.app.inject({
+      method: "GET",
+      url: `/v1/payments/${headerPaymentId}`,
+      headers: headers(),
+    });
+    expect(headerPayment.json().data).toMatchObject({
+      state: "failed",
+      failure_code: "wrong_pin",
+    });
+  });
+
+  it("rejects unknown body and header scenarios with the valid names", async () => {
+    const server = setup();
+    const payload = {
+      amount: 5000,
+      currency: "MWK",
+      phone: "0991234567",
+      network: "airtel",
+      reference: "invalid-scenario",
+    };
+    const invalidBody = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: { ...headers(), "x-chenga-scenario": "success" },
+      payload: { ...payload, sandbox: { scenario: "not_a_scenario" } },
+    });
+    expect(invalidBody.statusCode).toBe(400);
+    expect(invalidBody.json()).toMatchObject({
+      code: "invalid_scenario",
+      message: expect.stringContaining("wrong_pin"),
+      sandbox: true,
+    });
+
+    const invalidHeader = await server.app.inject({
+      method: "POST",
+      url: "/v1/payments",
+      headers: { ...headers(), "x-chenga-scenario": "not_a_scenario" },
+      payload,
+    });
+    expect(invalidHeader.statusCode).toBe(400);
+    expect(invalidHeader.json()).toMatchObject({ code: "invalid_scenario" });
+    expect(server.db.prepare("SELECT COUNT(*) AS count FROM payments").get()).toEqual({ count: 0 });
+  });
+
+  it("implements every documented scenario and keeps the catalogue in sync", async () => {
+    const server = setup();
+    const catalogueResponse = await server.app.inject({
+      method: "GET",
+      url: "/v1/scenarios",
+      headers: headers(),
+    });
+    expect(catalogueResponse.statusCode).toBe(200);
+    const catalogue = catalogueResponse.json().data.scenarios as Array<{
+      name: string;
+      resulting_state: string;
+      failure_code: string | null;
+      affects_webhooks: boolean;
+    }>;
+    const docs = fs.readFileSync(path.resolve("docs", "scenarios.md"), "utf8");
+    const documentedNames = [...docs.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);
+    expect(documentedNames).toEqual(catalogue.map((scenario) => scenario.name));
+    expect(catalogueResponse.json().sandbox).toBe(true);
+
+    for (const scenario of catalogue) {
+      const response = await server.app.inject({
+        method: "POST",
+        url: "/v1/payments",
+        headers: headers(),
+        payload: {
+          amount: 5000,
+          currency: "MWK",
+          phone: "0991234567",
+          network: "airtel",
+          reference: `scenario-${scenario.name}`,
+          sandbox: { scenario: scenario.name, delay_ms: 0 },
+        },
+      });
+
+      if (scenario.name === "network_unavailable" || scenario.name === "server_error") {
+        const statusCode = scenario.name === "network_unavailable" ? 503 : 500;
+        expect(response.statusCode).toBe(statusCode);
+        expect(response.json()).toMatchObject({
+          status: "error",
+          sandbox: true,
+          code: scenario.name,
+        });
+        continue;
+      }
+
+      expect(response.statusCode).toBe(201);
+      expect(response.json().data.scenario).toBe(scenario.name);
+      const id = response.json().data.id as string;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      const paymentResponse = await server.app.inject({
+        method: "GET",
+        url: `/v1/payments/${id}`,
+        headers: headers(),
+      });
+      expect(paymentResponse.json().data.state).toBe(scenario.resulting_state);
+      expect(paymentResponse.json().data.failure_code).toBe(scenario.failure_code);
+    }
+
+    const noWebhookPayment = server.db.prepare(
+      "SELECT id FROM payments WHERE scenario = 'success_no_webhook'"
+    ).get() as { id: string };
+    const noWebhookCount = server.db.prepare(
+      "SELECT COUNT(*) AS count FROM webhook_deliveries WHERE payment_id = ?"
+    ).get(noWebhookPayment.id) as { count: number };
+    expect(noWebhookCount.count).toBe(0);
+
+    const duplicatePayment = server.db.prepare(
+      "SELECT id FROM payments WHERE scenario = 'duplicate_webhook'"
+    ).get() as { id: string };
+    const duplicateCount = server.db.prepare(
+      "SELECT COUNT(*) AS count FROM webhook_deliveries WHERE payment_id = ?"
+    ).get(duplicatePayment.id) as { count: number };
+    expect(duplicateCount.count).toBe(2);
+  });
+
+  it("shows the catalogue and creates a selected payment in the dashboard", async () => {
+    const server = setup();
+    const page = await server.app.inject({ method: "GET", url: "/scenarios.html" });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("scenarios-body");
+
+    const catalogue = await server.app.inject({
+      method: "GET",
+      url: "/dashboard/api/scenarios",
+    });
+    expect(catalogue.statusCode).toBe(200);
+    expect(catalogue.json().data.scenarios).toHaveLength(15);
+
+    const created = await server.app.inject({
+      method: "POST",
+      url: "/dashboard/api/payments",
+      payload: {
+        amount: 5000,
+        currency: "MWK",
+        phone: "0991234567",
+        network: "airtel",
+        reference: "dashboard-payment",
+        sandbox: { scenario: "below_minimum", delay_ms: 0 },
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().data.scenario).toBe("below_minimum");
+  });
+
   it("returns not_found for unknown payments", async () => {
     const server = setup();
     const response = await server.app.inject({

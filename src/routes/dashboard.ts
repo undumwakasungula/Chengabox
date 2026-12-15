@@ -10,16 +10,24 @@ import {
   listPayments,
   listWebhookDeliveries,
 } from "../db/queries.js";
-import { errorResponse, successResponse } from "../shapes/payment.js";
+import {
+  createPaymentSchema,
+  errorResponse,
+  isPlausibleMalawiPhone,
+  successResponse,
+} from "../shapes/payment.js";
 import { ScenarioEngine } from "../scenarios/engine.js";
+import { scenarioCatalogue } from "../scenarios/rules.js";
 import { WebhookDispatcher } from "../webhooks/dispatcher.js";
+import { createSandboxPayment, selectScenario } from "./payments.js";
 
 export function registerDashboardRoutes(
   app: FastifyInstance,
   db: Database.Database,
   engine: ScenarioEngine,
   dispatcher: WebhookDispatcher,
-  delayMs: number
+  delayMs: number,
+  lateWebhookDelayMs: number
 ): void {
   const dashboardPath = fileURLToPath(new URL("../../dashboard/", import.meta.url));
   const serveFile = (name: string, contentType: string) => (_request: unknown, reply: {
@@ -29,6 +37,7 @@ export function registerDashboardRoutes(
   app.get("/", serveFile("index.html", "text/html; charset=utf-8"));
   app.get("/webhooks.html", serveFile("webhooks.html", "text/html; charset=utf-8"));
   app.get("/settings.html", serveFile("settings.html", "text/html; charset=utf-8"));
+  app.get("/scenarios.html", serveFile("scenarios.html", "text/html; charset=utf-8"));
   app.get("/styles.css", serveFile("styles.css", "text/css; charset=utf-8"));
   app.get("/app.js", serveFile("app.js", "text/javascript; charset=utf-8"));
 
@@ -40,9 +49,71 @@ export function registerDashboardRoutes(
       phone: payment.phone,
       reference: payment.reference,
       state: payment.state,
+      scenario: payment.scenario,
       created_at: payment.created_at,
     }));
     return reply.send(successResponse({ payments }));
+  });
+
+  app.post("/dashboard/api/payments", async (request, reply) => {
+    const body = createPaymentSchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.code(400).send(errorResponse(
+        "invalid_payment",
+        "Enter a positive integer amount, MWK currency, a valid phone, a network, and a reference."
+      ));
+    }
+    if (!isPlausibleMalawiPhone(body.data.phone)) {
+      return reply.code(400).send(errorResponse(
+        "invalid_phone",
+        "Phone number must be a valid Malawian number."
+      ));
+    }
+
+    const selected = selectScenario(
+      body.data.sandbox?.scenario,
+      undefined,
+      body.data.amount,
+      body.data.phone
+    );
+    if (!selected.scenario) {
+      return reply.code(400).send(errorResponse("invalid_scenario", selected.message));
+    }
+    if (selected.scenario === "network_unavailable") {
+      return reply.code(503).send(errorResponse(
+        "network_unavailable",
+        "The simulated mobile network is unavailable. Retry the request."
+      ));
+    }
+    if (selected.scenario === "server_error") {
+      return reply.code(500).send(errorResponse(
+        "server_error",
+        "The simulated payment service failed. Retry the request."
+      ));
+    }
+
+    const payment = createSandboxPayment(
+      db,
+      engine,
+      body.data,
+      selected.scenario,
+      body.data.sandbox?.delay_ms
+    );
+    return reply.code(201).send(successResponse({
+      id: payment.id,
+      amount: payment.amount,
+      currency: payment.currency,
+      phone: payment.phone,
+      network: payment.network,
+      reference: payment.reference,
+      state: payment.state,
+      scenario: payment.scenario,
+      created_at: payment.created_at,
+    }));
+  });
+
+  app.get("/dashboard/api/scenarios", async (_request, reply) => {
+    return reply.send(successResponse({ scenarios: scenarioCatalogue }));
   });
 
   app.post("/dashboard/api/payments/:id/resolve", async (request, reply) => {
@@ -98,6 +169,7 @@ export function registerDashboardRoutes(
       default_callback_url: settings?.default_url ?? null,
       webhook_secret: settings?.secret ?? "",
       delay_ms: delayMs,
+      late_webhook_delay_ms: lateWebhookDelayMs,
     }));
   });
 }

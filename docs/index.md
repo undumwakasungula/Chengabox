@@ -6,7 +6,8 @@ Chenga is an offline payment sandbox for developers building and testing Malawi 
 
 - [Quick start](quickstart.md)
 - [API reference](api.md)
-- [Payment scenarios](magic-inputs.md)
+- [Scenario catalogue and explicit scenarios](scenarios.md)
+- [Legacy magic inputs](magic-inputs.md)
 - [Webhook delivery and signature verification](webhooks.md)
 - [Synthetic test data](test-data.md)
 - [Local development and Docker](local-development.md)
